@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<title>La Fábrica — Mapa de locales</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+
+<style>
+  :root{
+    --bg:#ffffff;
+    --bg-2:#f6f7f9;
+    --bg-3:#eceef2;
+    --fg:#12151a;
+    --fg-2:#5b6472;
+    --fg-3:#8a93a1;
+    --line:#e2e5ea;
+    --accent:#111827;
+    --shadow:0 1px 2px rgba(16,20,28,.06), 0 8px 24px rgba(16,20,28,.08);
+    --radius:10px;
+    --caba:#2563eb;
+    --oeste:#f59e0b;
+    --norte:#059669;
+    --sur:#dc2626;
+    --interior:#7c3aed;
+    --measure:#0f766e;
+    --ref:#e11d48;
+    --sidebar-w:360px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#12151a; --bg-2:#171b22; --bg-3:#212734;
+      --fg:#e8ebf0; --fg-2:#9aa4b2; --fg-3:#6b7484;
+      --line:#262c37; --accent:#e8ebf0;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.45);
+      --caba:#60a5fa; --oeste:#fbbf24; --norte:#34d399; --sur:#f87171; --interior:#a78bfa;
+      --measure:#14b8a6; --ref:#fb7185;
+    }
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    color:var(--fg);background:var(--bg);
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+  }
+
+  /* ---------- Layout ---------- */
+  #app{display:flex;height:100%;width:100%}
+  #sidebar{
+    width:var(--sidebar-w);flex:0 0 var(--sidebar-w);
+    display:flex;flex-direction:column;
+    background:var(--bg);border-right:1px solid var(--line);
+    z-index:1000;
+  }
+  #map{flex:1;height:100%;background:var(--bg-2)}
+
+  /* ---------- Header ---------- */
+  .head{padding:16px 16px 12px;border-bottom:1px solid var(--line)}
+  .head h1{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+  .head .sub{margin-top:2px;color:var(--fg-3);font-size:12px}
+  .stats{display:flex;gap:10px;margin-top:12px;justify-content:space-between}
+  .stat b{display:block;font-size:18px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
+  .stat span{font-size:11px;color:var(--fg-3);text-transform:uppercase;letter-spacing:.04em}
+
+  /* ---------- Controls ---------- */
+  .controls{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+  .search{position:relative}
+  .search input{
+    width:100%;padding:9px 30px 9px 32px;border:1px solid var(--line);border-radius:8px;
+    background:var(--bg-2);color:var(--fg);font-size:13px;outline:none;
+  }
+  .search input:focus{border-color:var(--fg-3);background:var(--bg)}
+  .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:.45;pointer-events:none}
+  .search .clear{
+    position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    border:0;background:none;color:var(--fg-3);cursor:pointer;font-size:16px;line-height:1;padding:4px 6px;border-radius:6px;
+  }
+  .search .clear:hover{background:var(--bg-3);color:var(--fg)}
+
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:5px 9px;border:1px solid var(--line);border-radius:999px;
+    background:var(--bg-2);color:var(--fg-2);font-size:12px;cursor:pointer;user-select:none;
+    transition:background .12s,border-color .12s,color .12s;
+  }
+  .chip:hover{border-color:var(--fg-3)}
+  .chip .dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:0 0 8px}
+  .chip .n{font-variant-numeric:tabular-nums;opacity:.6}
+  .chip[aria-pressed="true"]{background:var(--bg-3);color:var(--fg);border-color:var(--fg-3);font-weight:550}
+  .chip[aria-pressed="false"]{opacity:.45}
+
+  .toggles{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--fg-2)}
+  .toggles label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .toggles input{accent-color:var(--caba);margin:0}
+
+  .btnrow{display:flex;gap:6px}
+  .btn{
+    flex:1;padding:7px 10px;border:1px solid var(--line);border-radius:8px;
+    background:var(--bg-2);color:var(--fg);font-size:12px;font-weight:550;cursor:pointer;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .btn:hover{background:var(--bg-3);border-color:var(--fg-3)}
+  .btn:active{transform:translateY(1px)}
+
+  .measure-btn{
+    width:100%;display:flex;align-items:center;justify-content:center;gap:7px;
+    padding:9px 10px;font-size:12.5px;
+  }
+  .measure-btn[aria-pressed="true"]{
+    background:var(--measure);border-color:var(--measure);color:#fff;
+  }
+  .measure-btn[aria-pressed="true"]:hover{filter:brightness(1.08)}
+
+  /* ---------- Warnings ---------- */
+  .notice{
+    margin:12px 16px 0;padding:9px 11px;border-radius:8px;font-size:11.5px;line-height:1.45;
+    background:color-mix(in srgb, var(--oeste) 12%, transparent);
+    border:1px solid color-mix(in srgb, var(--oeste) 35%, transparent);
+    color:var(--fg-2);
+  }
+  .notice b{color:var(--fg)}
+  .notice + .notice{margin-top:6px}
+
+  /* ---------- List ---------- */
+  #list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 24px}
+  .zhead{
+    position:sticky;top:0;z-index:2;
+    padding:8px 16px 6px;background:var(--bg);
+    font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-3);
+    border-bottom:1px solid var(--line);
+  }
+  .item{
+    display:flex;gap:10px;align-items:flex-start;
+    padding:9px 16px;cursor:pointer;border-bottom:1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  }
+  .item:hover{background:var(--bg-2)}
+  .item.active{background:var(--bg-3)}
+  .item .bullet{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:0 0 9px;box-shadow:0 0 0 2px var(--bg)}
+  .item .txt{min-width:0;flex:1}
+  .item .name{font-weight:600;font-size:13px;letter-spacing:-.005em}
+  .item .addr{color:var(--fg-2);font-size:12px;margin-top:1px}
+  .item .coord{color:var(--fg-3);font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+  .item .flag{
+    display:inline-block;margin-top:4px;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:600;
+    background:color-mix(in srgb, var(--sur) 15%, transparent);color:var(--sur);
+  }
+  .empty{padding:32px 16px;text-align:center;color:var(--fg-3);font-size:13px}
+
+  /* ---------- Markers ---------- */
+  .pin{
+    width:16px;height:16px;border-radius:50%;
+    border:2.5px solid #fff;box-sizing:border-box;
+    box-shadow:0 1px 4px rgba(0,0,0,.4);
+    transition:transform .12s;
+  }
+  .pin.nc{border-style:dashed;opacity:.75}
+  .pin.hl{transform:scale(1.55);z-index:9999}
+
+  /* ---------- Popup ---------- */
+  .leaflet-popup-content-wrapper{border-radius:10px;box-shadow:var(--shadow);background:var(--bg);color:var(--fg)}
+  .leaflet-popup-tip{background:var(--bg)}
+  .leaflet-popup-content{margin:12px 14px;min-width:230px;font-size:13px}
+  .pc-zone{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+  .pc-name{font-size:15px;font-weight:650;margin:2px 0 1px;letter-spacing:-.01em}
+  .pc-addr{color:var(--fg-2);margin-bottom:8px}
+  .pc-coord{
+    display:flex;align-items:center;gap:6px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--fg-2);
+    background:var(--bg-2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;margin-bottom:8px;
+    word-break:break-all;
+  }
+  .pc-coord button{
+    margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:var(--bg);color:var(--fg);
+    border-radius:5px;font-size:10.5px;padding:3px 7px;cursor:pointer;font-family:inherit;
+  }
+  .pc-coord button:hover{background:var(--bg-3)}
+  .pc-note{
+    font-size:11px;padding:5px 8px;border-radius:6px;margin-bottom:8px;
+    background:color-mix(in srgb, var(--sur) 13%, transparent);color:var(--sur);font-weight:550;
+  }
+  .pc-ref{
+    font-size:11.5px;color:var(--fg-2);margin-bottom:8px;
+    padding:5px 8px;border-radius:6px;
+    background:color-mix(in srgb, var(--ref) 10%, transparent);
+  }
+  .pc-ref b{color:var(--ref);font-weight:750}
+  .pc-ref span{color:var(--fg-3);font-size:10.5px}
+  .pc-links{display:flex;gap:6px}
+  .pc-links a{
+    flex:1;text-align:center;text-decoration:none;font-size:11.5px;font-weight:600;
+    padding:6px 8px;border-radius:7px;border:1px solid var(--line);color:var(--fg);background:var(--bg-2);
+  }
+  .pc-links a:hover{background:var(--bg-3)}
+
+  /* ---------- Map overlays ---------- */
+  .leaflet-tooltip.lbl{
+    background:var(--bg);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:2px 6px;font-size:10.5px;font-weight:650;
+    box-shadow:0 1px 3px rgba(0,0,0,.2);white-space:nowrap;
+  }
+  .leaflet-tooltip.lbl::before{display:none}
+  .leaflet-control-attribution{font-size:10px;opacity:.8}
+  #hint{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+    z-index:900;background:var(--bg);border:1px solid var(--line);border-radius:999px;
+    padding:6px 14px;font-size:11.5px;color:var(--fg-2);box-shadow:var(--shadow);pointer-events:none;
+    transition:opacity .3s;
+  }
+  #menu-btn{display:none}
+
+  /* ---------- Punto de referencia: Unicenter ---------- */
+  .ref-pin{
+    width:26px;height:26px;border-radius:50%;
+    background:var(--ref);border:3px solid #fff;box-sizing:border-box;
+    box-shadow:0 2px 8px rgba(0,0,0,.45);
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:13px;font-weight:800;line-height:1;
+  }
+  .leaflet-tooltip.ref-lbl{
+    background:var(--ref);color:#fff;border:0;border-radius:6px;
+    padding:3px 8px;font-size:11px;font-weight:750;letter-spacing:.01em;
+    box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap;
+  }
+  .leaflet-tooltip.ref-lbl::before{display:none}
+  .leaflet-tooltip.ring-lbl{
+    background:transparent;border:0;box-shadow:none;
+    color:var(--ref);font-size:10.5px;font-weight:750;opacity:.9;
+  }
+  .leaflet-tooltip.ring-lbl::before{display:none}
+
+  /* ---------- Medición ---------- */
+  .measuring .leaflet-container,
+  .measuring .leaflet-interactive{cursor:crosshair !important}
+  .m-dot{
+    width:22px;height:22px;border-radius:50%;
+    background:var(--measure);border:3px solid #fff;box-sizing:border-box;
+    box-shadow:0 2px 7px rgba(0,0,0,.4);
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:11px;font-weight:800;
+  }
+  .leaflet-tooltip.dist-lbl{
+    background:var(--measure);color:#fff;border:0;border-radius:7px;
+    padding:4px 9px;font-size:12.5px;font-weight:750;
+    box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:nowrap;
+  }
+  .leaflet-tooltip.dist-lbl::before{display:none}
+
+  #measure-panel{
+    position:absolute;top:12px;left:50%;transform:translateX(-50%);
+    z-index:1100;width:min(400px, calc(100% - 24px));
+    background:var(--bg);border:1px solid var(--line);border-radius:12px;
+    box-shadow:var(--shadow);overflow:hidden;
+  }
+  .mp-head{
+    display:flex;align-items:center;gap:8px;
+    padding:9px 12px;background:var(--measure);color:#fff;
+  }
+  .mp-title{font-size:12.5px;font-weight:700;letter-spacing:.01em}
+  .mp-x{margin-left:auto;border:0;background:rgba(255,255,255,.18);color:#fff;
+    width:22px;height:22px;border-radius:6px;font-size:15px;line-height:1;cursor:pointer}
+  .mp-x:hover{background:rgba(255,255,255,.32)}
+  .mp-body{padding:10px 12px 4px;display:flex;flex-direction:column;gap:6px}
+  .mp-slot{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;color:var(--fg-3)}
+  .mp-slot b{
+    flex:0 0 20px;height:20px;border-radius:50%;background:var(--bg-3);color:var(--fg-3);
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;
+  }
+  .mp-slot.set{color:var(--fg)}
+  .mp-slot.set b{background:var(--measure);color:#fff}
+  .mp-slot span{min-width:0;line-height:1.35}
+  .mp-slot em{display:block;font-style:normal;color:var(--fg-3);font-size:11px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .mp-result{
+    margin:8px 12px 0;padding:10px 12px;border-radius:9px;
+    background:color-mix(in srgb, var(--measure) 12%, transparent);
+    border:1px solid color-mix(in srgb, var(--measure) 30%, transparent);
+  }
+  .mp-dist{font-size:24px;font-weight:750;letter-spacing:-.025em;line-height:1.1;color:var(--fg)}
+  .mp-sub{font-size:11px;color:var(--fg-2);margin-top:3px}
+  .mp-sub a{color:var(--measure);font-weight:650}
+  .mp-badge{
+    display:inline-block;margin-left:7px;padding:2px 7px;border-radius:5px;vertical-align:3px;
+    font-size:10px;font-weight:750;letter-spacing:.03em;text-transform:uppercase;
+    background:var(--measure);color:#fff;
+  }
+  .mp-foot{display:flex;align-items:center;gap:8px;padding:9px 12px 10px}
+  .mp-tip{font-size:11px;color:var(--fg-3);flex:1}
+  .mp-reset{border:1px solid var(--line);background:var(--bg-2);color:var(--fg);
+    border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
+  .mp-reset:hover{background:var(--bg-3)}
+
+  /* distancia en la lista */
+  .item .dist{
+    flex:0 0 auto;align-self:center;margin-left:auto;padding-left:8px;
+    font-size:11.5px;font-weight:700;color:var(--ref);
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width:820px){
+    :root{--sidebar-w:100%}
+    #app{flex-direction:column}
+    #sidebar{
+      position:fixed;inset:0;width:100%;flex:none;height:100%;
+      transform:translateY(100%);transition:transform .25s ease;
+      border-right:0;
+    }
+    body.panel-open #sidebar{transform:translateY(0)}
+    #map{height:100%;width:100%}
+    #menu-btn{
+      display:block;position:absolute;right:12px;bottom:24px;z-index:1200;
+      padding:11px 18px;border-radius:999px;border:1px solid var(--line);
+      background:var(--bg);color:var(--fg);font-size:13px;font-weight:650;box-shadow:var(--shadow);cursor:pointer;
+    }
+    body.panel-open #menu-btn{background:var(--fg);color:var(--bg)}
+    #hint{display:none}
+    #measure-panel{top:8px;width:calc(100% - 16px)}
+    body.panel-open #measure-panel{display:none}
+    .stats{gap:6px}
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <aside id="sidebar">
+    <div class="head">
+      <h1>La Fábrica — Locales</h1>
+      <div class="sub">Deenex y Puni · <span id="updated"></span></div>
+      <div class="stats">
+        <div class="stat"><b id="s-total">–</b><span>Locales</span></div>
+        <div class="stat"><b id="s-cob">–</b><span>Activos</span></div>
+        <div class="stat"><b id="s-sin">–</b><span>Sin cob.</span></div>
+        <div class="stat"><b id="s-vis">–</b><span>Visibles</span></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Buscar sucursal o dirección…" autocomplete="off" spellcheck="false">
+        <button class="clear" id="q-clear" title="Limpiar" hidden>×</button>
+      </div>
+
+      <div class="chips" id="chips"></div>
+
+      <div class="toggles">
+        <label><input type="checkbox" id="t-cluster" checked> Agrupar puntos</label>
+        <label><input type="checkbox" id="t-cob"> Solo con cobertura</label>
+        <label><input type="checkbox" id="t-labels"> Nombres</label>
+        <label><input type="checkbox" id="t-rings"> Anillos Unicenter</label>
+        <label><input type="checkbox" id="t-sort"> Ordenar por distancia a Unicenter</label>
+      </div>
+
+      <button class="btn measure-btn" id="b-measure">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 21L21 3"/><circle cx="4" cy="20" r="2.2"/><circle cx="20" cy="4" r="2.2"/></svg>
+        Medir distancia entre dos puntos
+      </button>
+
+      <div class="btnrow">
+        <button class="btn" id="b-fit" title="Incluye Santa Fe y Rosario">Ver todo</button>
+        <button class="btn" id="b-amba">AMBA</button>
+        <button class="btn" id="b-caba">CABA</button>
+        <button class="btn" id="b-csv" title="CSV con la latitud corregida y columna de zona">CSV</button>
+      </div>
+    </div>
+
+    <div class="notice" id="notice-fix"></div>
+
+    <div id="list"></div>
+  </aside>
+
+  <div id="map"></div>
+  <button id="menu-btn">Lista</button>
+  <div id="hint">Clic en un punto para ver dirección y coordenadas · rueda para zoom</div>
+
+  <div id="measure-panel" hidden>
+    <div class="mp-head">
+      <span class="mp-title">Medir distancia</span>
+      <button class="mp-x" id="mp-close" title="Salir del modo medición">×</button>
+    </div>
+    <div class="mp-body">
+      <div class="mp-slot" id="mp-a"><b>A</b><span>Elegí el primer punto</span></div>
+      <div class="mp-slot" id="mp-b"><b>B</b><span>Elegí el segundo punto</span></div>
+    </div>
+    <div class="mp-result" id="mp-result" hidden></div>
+    <div class="mp-foot">
+      <span class="mp-tip">Clic en un local o en cualquier lugar del mapa</span>
+      <button class="mp-reset" id="mp-reset">Reiniciar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+/* =========================================================================
+   DATOS
+   Fuente: "Deenex y Puni - La Fábrica - ✅La Fabrica.csv"
+   Formato: [zona, sucursal, dirección, lat, lng, aclaración]
+
+   CORRECCIÓN APLICADA SOBRE EL ORIGINAL:
+   · SANTA FE (Capital): la latitud venía como "-31,6481926757796" (coma decimal).
+     Corregida a -31.6481926757796 para que el punto sea parseable.
+   NOTA DE AGRUPACIÓN:
+   · LINIERS y AGRONOMIA figuran bajo "Zona Oeste" en la planilla, pero
+     geográficamente están dentro de CABA. Se respeta la planilla.
+   ========================================================================= */
+const RAW = [
+  // ---------- CABA (37) ----------
+  ["CABA","ALMAGRO","Av. Rivadavia 3958",-34.61178910233025,-58.421828334665534,""],
+  ["CABA","BARRACAS","Av. Montes de Oca 402",-34.63309658988316,-58.37552519048649,""],
+  ["CABA","BELGRANO","Av. Monroe 2001",-34.555708317131426,-58.456234376997216,""],
+  ["CABA","BELGRANO","Av. Cabildo 2386",-34.5593933745084,-58.45902935979545,""],
+  ["CABA","COLEGIALES","Av. Elcano 3096",-34.57184233437677,-58.45858617116409,""],
+  ["CABA","COLEGIALES","Av. Cabildo 1099",-34.56862301515943,-58.44674403096948,""],
+  ["CABA","COLEGIALES","Av. Federico Lacroze 2895",-34.574428694870576,-58.447716459804674,""],
+  ["CABA","FLORES","Av. Eva Perón 3401",-34.644157833597845,-58.46409793096557,""],
+  ["CABA","FLORES","Gral. José Gervasio Artigas 14",-34.62876586485751,-58.46434134630876,""],
+  ["CABA","FLORES","Av. Nazca 573",-34.62519554218479,-58.4718691,""],
+  ["CABA","FLORESTA","Av. Gaona 4701",-34.62694846137733,-58.48909427329524,""],
+  ["CABA","MONTSERRAT","Lima 307",-34.61194848270797,-58.3819281463096,""],
+  ["CABA","PALERMO","Av. Santa Fe 4551",-34.57852263446632,-58.42460497514696,""],
+  ["CABA","PALERMO SOHO","Av. Scalabrini Ortiz 1555",-34.59108470273724,-58.425283675146254,""],
+  ["CABA","PALERMO HOLLYWOOD","Fitz Roy 1879",-34.58280997690167,-58.43483027620312,""],
+  ["CABA","PARQUE PATRICIOS","Av. Caseros 2988",-34.63697349854641,-58.40487989048624,""],
+  ["CABA","PARQUE CENTENARIO","Av. Ángel Gallardo 775",-34.605805159580974,-58.44133686165233,""],
+  ["CABA","VILLA DEVOTO","Fernández de Enciso 3947",-34.60113873159341,-58.51248488969418,""],
+  ["CABA","VILLA DEVOTO","Av. Francisco Beiró 5502",-34.615754628757,-58.52738631932298,""],
+  ["CABA","SAN NICOLÁS","Carlos Pellegrini 645",-34.600706373550736,-58.38097684631009,""],
+  ["CABA","VILLA LUGANO","Cnel. Martiniano Chilavert 6206",-34.68468921655458,-58.47430990397693,""],
+  ["CABA","VILLA URQUIZA","Av. Olazábal 4148",-34.57064465044702,-58.47592257514733,""],
+  ["CABA","VILLA URQUIZA","Av. Triunvirato 4811",-34.573155221919784,-58.4873444751473,""],
+  ["CABA","VILLA CRESPO","Av. Raúl Scalabrini Ortiz 269",-34.60013044751426,-58.43908979048822,""],
+  ["CABA","VILLA LURO","Av. Rivadavia 10211",-34.63828127426651,-58.50769400397945,""],
+  ["CABA","BOEDO","Carlos Calvo 3901",-34.624374813033384,-58.420727490486925,""],
+  ["CABA","CABALLITO","Pedro Goyena 426",-34.62569583064921,-58.4331992021309,""],
+  ["CABA","CABALLITO","Acoyte 173",-34.61601952216225,-58.437283748158606,""],
+  ["CABA","CABALLITO","Av. Rivadavia 6151",-34.624859571477856,-58.45298819154398,""],
+  ["CABA","MATADEROS","Av. Juan Bautista Alberdi 5625",-34.6497032309532,-58.50080864630761,""],
+  ["CABA","ABASTO","Av. Corrientes 3553",-34.603279948680054,-58.4150484877165,""],
+  ["CABA","RECOLETA","Pres. Uriburu 1078",-34.59564701103327,-58.39875827514604,""],
+  ["CABA","BALVANERA","Av. Pueyrredón 932",-34.59918435141811,-58.40427126350195,""],
+  ["CABA","PARQUE CHACABUCO","Asamblea 431",-34.63318434557165,-58.43207399048653,""],
+  ["CABA","VILLA DEL PARQUE","Cuenca 2817",-34.60339776171924,-58.4934697203812,""],
+  ["CABA","NÚÑEZ","Vilela 2393",-34.54554184271723,-58.47010159048141,""],
+  ["CABA","SAAVEDRA","Correa 4895",-34.55443476542545,-58.495986240738,""],
+
+  // ---------- ZONA OESTE (15) ----------
+  ["OESTE","CASEROS","Justo José de Urquiza 4860",-34.605791539261425,-58.56510244232881,""],
+  ["OESTE","CASTELAR","Gdor. Inocencio Arias 2299",-34.65103654908647,-58.64085477514317,""],
+  ["OESTE","HURLINGHAM","Isabel la Católica 899",-34.589020364499994,-58.62841501534233,""],
+  ["OESTE","MORENO","Av. Del Libertador 498",-34.644111134755605,-58.7895062598012,""],
+  ["OESTE","MORÓN","Gral. José de San Martín 201",-34.650269416443884,-58.622833644177994,""],
+  ["OESTE","RAMOS MEJÍA","Av. Gaona 2608",-34.63795539179824,-58.56572289048626,""],
+  ["OESTE","RAMOS MEJÍA","Bolívar 98",-34.641294621828436,-58.563959842328764,""],
+  ["OESTE","SAN MIGUEL","Av. Pte. Perón 1699",-34.54117598472899,-58.71352393281999,""],
+  ["OESTE","PASO DEL REY","Bartolomé Mitre 1003",-34.649274392760134,-58.7651590042473,""],
+  ["OESTE","SAN MARTÍN","Bartolomé Mitre 3975",-34.57796391235578,-58.54015808650679,""],
+  ["OESTE","LINIERS","Rivadavia 11440 local 2",-34.6390290031399,-58.525564659801475,"Geográficamente en CABA"],
+  ["OESTE","ITUZAINGÓ","General Las Heras 350",-34.65625973312427,-58.667472344177995,""],
+  ["OESTE","AGRONOMÍA","Av. Constituyentes 3900",-34.5888268492456,-58.48418645972615,"Geográficamente en CABA"],
+  ["OESTE","JOSÉ C. PAZ","Av. Pte. Perón 4900",-34.51783123270285,-58.74516647515019,""],
+  ["OESTE","SAN JUSTO","Dr. Ignacio Arieta 3496",-34.681349829924045,-58.55639017514166,""],
+
+  // ---------- ZONA NORTE (11) ----------
+  ["NORTE","MARTÍNEZ","Av. Santa Fe 1899",-34.48854304537621,-58.501204671164366,""],
+  ["NORTE","MUNRO","Vélez Sarsfield 4401",-34.52873631239354,-58.521301359807076,""],
+  ["NORTE","SAN ISIDRO","Gral. Manuel Belgrano 391",-34.46946557458361,-58.51017237116441,""],
+  ["NORTE","ZÁRATE","Justa Lima de Atucha 638",-34.10037774384298,-59.021092019349425,"Sin cobertura actualmente"],
+  ["NORTE","CAMPANA","Av. Mitre 1076",-34.162829898519895,-58.9654543288356,"Sin cobertura actualmente"],
+  ["NORTE","LOMAS DE SAN ISIDRO","Av. Sucre 1912",-34.48085927000456,-58.55560839049425,""],
+  ["NORTE","OLIVOS","Av. Maipú 1902",-34.51954965689152,-58.48621010398551,""],
+  ["NORTE","OLIVOS","Ugarte 1898",-34.51532918821115,-58.49406111747893,""],
+  ["NORTE","VIRREYES","Av. Avellaneda 2641",-34.45484191630587,-58.5610560711644,""],
+  ["NORTE","PILAR","Tucumán 617",-34.45546685094564,-58.9136993288356,""],
+  ["NORTE","SAN FERNANDO","Constitución 1024",-34.43984496752918,-58.55729199274432,""],
+
+  // ---------- ZONA SUR (13) ----------
+  ["SUR","BANFIELD","Av. Hipólito Yrigoyen 7299",-34.739859364052286,-58.3984421288356,""],
+  ["SUR","FLORENCIO VARELA","Bartolomé Mitre 31",-34.808610986889384,-58.27758360184919,""],
+  ["SUR","MONTE GRANDE","Dr. Ángel C. Rotta 101",-34.81892854266674,-58.468020732805506,""],
+  ["SUR","QUILMES","Moreno 575",-34.7219644703918,-58.258683532810736,""],
+  ["SUR","TEMPERLEY","Av. Meeks 797",-34.77083871126923,-58.398045830958985,""],
+  ["SUR","LANÚS","Anatole France 1908",-34.70770735413546,-58.38845768465761,""],
+  ["SUR","LANÚS","Av. 25 de Mayo 383",-34.707428056130034,-58.3967470751402,""],
+  ["SUR","WILDE","Las Flores 601",-34.698518898406846,-58.31091105767119,""],
+  ["SUR","ADROGUÉ","Francisco Seguí 602",-34.80080176540773,-58.397726688628644,""],
+  ["SUR","LOMAS DE ZAMORA","Pellegrini 43",-34.76026887859115,-58.39797573765156,""],
+  ["SUR","AVELLANEDA","Lavalle 97",-34.66294570576068,-58.366970117471446,""],
+  ["SUR","LA PLATA","C. 46 606",-34.9123632384523,-57.953210612552674,""],
+  ["SUR","LA PLATA","Diagonal 79 y 55 N°1058 Local 2",-34.91508364691323,-57.94462239791969,""],
+
+  // ---------- INTERIOR (2) ----------
+  ["INTERIOR","SANTA FE (Capital)","9 de Julio 2299",-31.6481926757796,-60.709923204119,"Latitud corregida: el original tenía coma decimal"],
+  ["INTERIOR","SANTA FE (Rosario)","1 de Mayo 1096",-32.951584359295985,-60.630806085268866,""],
+];
+
+const ZONES = {
+  CABA:     { label:"CABA",       color:getVar("--caba") },
+  OESTE:    { label:"Zona Oeste", color:getVar("--oeste") },
+  NORTE:    { label:"Zona Norte", color:getVar("--norte") },
+  SUR:      { label:"Zona Sur",   color:getVar("--sur") },
+  INTERIOR: { label:"Interior",   color:getVar("--interior") },
+};
+const ZONE_ORDER = ["CABA","OESTE","NORTE","SUR","INTERIOR"];
+
+function getVar(name){
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#666";
+}
+
+const DATA = RAW.map((r,i)=>({
+  id:i,
+  zone:r[0],
+  name:r[1],
+  addr:r[2],
+  lat:r[3],
+  lng:r[4],
+  note:r[5],
+  noCoverage:/sin cobertura/i.test(r[5]),
+  coordStr:`${r[3]}, ${r[4]}`,
+  search:norm(`${r[1]} ${r[2]} ${ZONES[r[0]].label}`),
+}));
+
+function norm(s){
+  // búsqueda insensible a acentos: "nunez" encuentra "NÚÑEZ"
+  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+}
+
+/* =========================================================================
+   PUNTO DE REFERENCIA (eje)
+   Unicenter Shopping — Paraná 3745, Martínez, Prov. de Buenos Aires.
+   Coordenada aproximada del centro del shopping. Si querés afinarla,
+   cambiá SOLO esta línea y el resto (anillos, distancias, orden) se recalcula.
+   ========================================================================= */
+const REF = {
+  name:"UNICENTER",
+  label:"Unicenter",
+  addr:"Paraná 3745, Martínez",
+  lat:-34.50874,
+  lng:-58.52591,
+};
+REF.coordStr = `${REF.lat}, ${REF.lng}`;
+
+/* Distancia en línea recta (Haversine), en metros */
+function distMeters(lat1,lng1,lat2,lng2){
+  const R = 6371008.8;                       // radio medio terrestre (IUGG), en metros
+  const toRad = x => x * Math.PI / 180;
+  const dLat = toRad(lat2-lat1);
+  const dLng = toRad(lng2-lng1);
+  const a = Math.sin(dLat/2)**2
+          + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/* Formato pedido: por debajo de 1 km se muestra en metros; por encima, en km */
+function fmtDist(m){
+  if(m < 1000) return `${Math.round(m)} m`;
+  const km = m/1000;
+  const dec = km < 10 ? 2 : (km < 100 ? 1 : 0);
+  return `${km.toLocaleString("es-AR",{minimumFractionDigits:dec,maximumFractionDigits:dec})} km`;
+}
+
+/* distancia de cada local al eje */
+DATA.forEach(d=>{ d.distRef = distMeters(d.lat,d.lng,REF.lat,REF.lng); });
+function esc(s){
+  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+/* =========================================================================
+   MAPA
+   ========================================================================= */
+const map = L.map("map",{
+  zoomControl:true,
+  preferCanvas:false,
+  worldCopyJump:false,
+}).setView([-34.62,-58.46],11);
+
+const tiles = {
+  "Claro": L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",{
+    maxZoom:20, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  }),
+  "Oscuro": L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{
+    maxZoom:20, attribution:'&copy; OpenStreetMap &copy; CARTO'
+  }),
+  "Calles (OSM)": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }),
+  "Satélite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{
+    maxZoom:19, attribution:'Tiles &copy; Esri'
+  }),
+};
+const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+(prefersDark ? tiles["Oscuro"] : tiles["Claro"]).addTo(map);
+L.control.layers(tiles,null,{position:"topright",collapsed:true}).addTo(map);
+L.control.scale({imperial:false,position:"bottomleft"}).addTo(map);
+
+const clusterGroup = L.markerClusterGroup({
+  showCoverageOnHover:false,
+  maxClusterRadius:45,
+  spiderfyDistanceMultiplier:1.4,
+  disableClusteringAtZoom:16,
+});
+const plainGroup = L.layerGroup();
+let activeGroup = clusterGroup;
+map.addLayer(clusterGroup);
+
+/* ---- markers ---- */
+const markers = new Map();
+DATA.forEach(d=>{
+  const color = ZONES[d.zone].color;
+  const icon = L.divIcon({
+    className:"",
+    html:`<div class="pin${d.noCoverage?" nc":""}" data-id="${d.id}" style="background:${d.noCoverage?"transparent":color};border-color:${d.noCoverage?color:"#fff"}"></div>`,
+    iconSize:[16,16],
+    iconAnchor:[8,8],
+    popupAnchor:[0,-9],
+  });
+  const m = L.marker([d.lat,d.lng],{icon, title:`${d.name} — ${d.addr}`, riseOnHover:true});
+  m._name = d.name;
+  m.bindPopup(popupHTML(d),{maxWidth:320,autoPanPadding:[30,30]});
+  m.bindTooltip(d.name,{permanent:false,direction:"top",offset:[0,-10],className:"lbl"});
+  m.on("popupopen",()=>highlightItem(d.id));
+  markers.set(d.id,m);
+});
+
+function popupHTML(d){
+  const c = ZONES[d.zone].color;
+  const gmaps = `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
+  const dir   = `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`;
+  return `
+    <div class="pc-zone" style="color:${c}">${esc(ZONES[d.zone].label)}</div>
+    <div class="pc-name">${esc(d.name)}</div>
+    <div class="pc-addr">${esc(d.addr)}</div>
+    ${d.note ? `<div class="pc-note">${esc(d.note)}</div>` : ""}
+    <div class="pc-coord">
+      <span>${esc(d.coordStr)}</span>
+      <button type="button" onclick="copyCoord(this,'${d.coordStr}')">Copiar</button>
+    </div>
+    <div class="pc-ref">A ${esc(REF.label)}: <b>${fmtDist(d.distRef)}</b> <span>en línea recta</span></div>
+    <div class="pc-links">
+      <a href="${gmaps}" target="_blank" rel="noopener">Google Maps</a>
+      <a href="${dir}" target="_blank" rel="noopener">Cómo llegar</a>
+    </div>`;
+}
+
+/* ---- Unicenter: marcador de referencia + anillos ---- */
+const refMarker = L.marker([REF.lat,REF.lng],{
+  icon:L.divIcon({className:"",html:`<div class="ref-pin">★</div>`,iconSize:[26,26],iconAnchor:[13,13],popupAnchor:[0,-14]}),
+  zIndexOffset:1000,
+  title:`${REF.label} — ${REF.addr}`,
+}).addTo(map);
+refMarker.bindTooltip(REF.label,{permanent:true,direction:"right",offset:[15,0],className:"ref-lbl"});
+refMarker.bindPopup(`
+  <div class="pc-zone" style="color:var(--ref)">Punto de referencia</div>
+  <div class="pc-name">${esc(REF.label)} Shopping</div>
+  <div class="pc-addr">${esc(REF.addr)}</div>
+  <div class="pc-coord">
+    <span>${esc(REF.coordStr)}</span>
+    <button type="button" onclick="copyCoord(this,'${REF.coordStr}')">Copiar</button>
+  </div>
+  <div class="pc-ref">Local más cercano: <b id="ref-near">–</b></div>
+  <div class="pc-links">
+    <a href="https://www.google.com/maps/search/?api=1&query=${REF.lat},${REF.lng}" target="_blank" rel="noopener">Google Maps</a>
+  </div>`,{maxWidth:320});
+refMarker.on("popupopen",()=>{
+  const near = DATA.slice().sort((a,b)=>a.distRef-b.distRef)[0];
+  const el = document.getElementById("ref-near");
+  if(el && near) el.textContent = `${near.name} · ${fmtDist(near.distRef)}`;
+});
+
+const RING_KM = [5,10,15,20,30];
+const ringsGroup = L.layerGroup();
+RING_KM.forEach(km=>{
+  const c = L.circle([REF.lat,REF.lng],{
+    radius:km*1000, color:getVar("--ref"), weight:1.2, opacity:.55,
+    fillColor:getVar("--ref"), fillOpacity:.03, dashArray:"5 5", interactive:false,
+  });
+  c.bindTooltip(`${km} km`,{permanent:true,direction:"center",className:"ring-lbl"});
+  // la etiqueta se ancla al borde norte del anillo, no al centro
+  c.on("add",()=>{
+    const north = L.latLng(REF.lat + (km*1000)/111320, REF.lng);
+    if(c._tooltip) c._tooltip.setLatLng(north);
+  });
+  ringsGroup.addLayer(c);
+});
+
+window.copyCoord = function(btn,text){
+  const done = ()=>{ const o=btn.textContent; btn.textContent="Copiado"; setTimeout(()=>btn.textContent=o,1200); };
+  if(navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(done).catch(()=>fallback());
+  } else fallback();
+  function fallback(){
+    const ta=document.createElement("textarea");
+    ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }catch(e){ btn.textContent="Error"; }
+    document.body.removeChild(ta);
+  }
+};
+
+/* =========================================================================
+   FILTROS + LISTA
+   ========================================================================= */
+const state = {
+  q:"",
+  zones:new Set(ZONE_ORDER),
+  cluster:true,
+  onlyCoverage:false,
+  labels:false,
+  rings:false,
+  sortByRef:false,
+};
+
+const $ = s=>document.querySelector(s);
+const listEl = $("#list");
+
+/* chips */
+const counts = {};
+ZONE_ORDER.forEach(z=>counts[z]=DATA.filter(d=>d.zone===z).length);
+$("#chips").innerHTML = ZONE_ORDER.map(z=>`
+  <button class="chip" data-zone="${z}" aria-pressed="true" style="--c:${ZONES[z].color}">
+    <span class="dot" style="background:${ZONES[z].color}"></span>${ZONES[z].label}
+    <span class="n">${counts[z]}</span>
+  </button>`).join("");
+$("#chips").addEventListener("click",e=>{
+  const b=e.target.closest(".chip"); if(!b) return;
+  const z=b.dataset.zone;
+  if(e.altKey||e.metaKey){ // alt-clic = aislar zona
+    state.zones = new Set([z]);
+  } else {
+    state.zones.has(z) ? state.zones.delete(z) : state.zones.add(z);
+    if(state.zones.size===0) ZONE_ORDER.forEach(x=>state.zones.add(x));
+  }
+  syncChips(); render();
+});
+function syncChips(){
+  document.querySelectorAll(".chip").forEach(b=>{
+    b.setAttribute("aria-pressed", state.zones.has(b.dataset.zone) ? "true":"false");
+  });
+}
+
+/* search */
+$("#q").addEventListener("input",e=>{
+  state.q = norm(e.target.value.trim());
+  $("#q-clear").hidden = !e.target.value;
+  render();
+});
+$("#q-clear").addEventListener("click",()=>{
+  $("#q").value=""; state.q=""; $("#q-clear").hidden=true; render(); $("#q").focus();
+});
+
+/* toggles */
+$("#t-cluster").addEventListener("change",e=>{
+  state.cluster=e.target.checked;
+  map.removeLayer(activeGroup);
+  activeGroup = state.cluster ? clusterGroup : plainGroup;
+  map.addLayer(activeGroup);
+  render();
+});
+$("#t-cob").addEventListener("change",e=>{ state.onlyCoverage=e.target.checked; render(); });
+/* Nombres fijos: sólo desde zoom 14, si no 78 etiquetas se pisan entre sí */
+const LABEL_MIN_ZOOM = 14;
+let labelsShown = false;
+function applyLabels(){
+  const on = state.labels && map.getZoom() >= LABEL_MIN_ZOOM;
+  if(on === labelsShown) return;
+  labelsShown = on;
+  markers.forEach(m=>{
+    m.unbindTooltip();
+    m.bindTooltip(m._name,{permanent:on,direction:"top",offset:[0,-10],className:"lbl"});
+  });
+}
+$("#t-labels").addEventListener("change",e=>{
+  state.labels = e.target.checked;
+  applyLabels();
+  if(state.labels && map.getZoom() < LABEL_MIN_ZOOM) flash("Acercá el mapa para ver los nombres fijos");
+});
+map.on("zoomend",()=>{ if(state.labels) applyLabels(); });
+
+$("#t-rings").addEventListener("change",e=>{
+  state.rings = e.target.checked;
+  if(state.rings){ map.addLayer(ringsGroup); flash(`Anillos de ${RING_KM.join(", ")} km desde ${REF.label}`); }
+  else map.removeLayer(ringsGroup);
+});
+
+$("#t-sort").addEventListener("change",e=>{
+  state.sortByRef = e.target.checked;
+  render();
+  if(state.sortByRef) flash(`Lista ordenada por cercanía a ${REF.label}`);
+});
+
+/* =========================================================================
+   MEDICIÓN ENTRE DOS PUNTOS
+   Clic en un local (o en cualquier punto libre del mapa) = A, segundo clic = B.
+   El tercer clic reinicia y toma ese punto como nuevo A.
+   ========================================================================= */
+const measure = { on:false, a:null, b:null, layer:L.layerGroup() };
+
+function toggleMeasure(on){
+  measure.on = on === undefined ? !measure.on : on;
+  document.body.classList.toggle("measuring", measure.on);
+  $("#b-measure").setAttribute("aria-pressed", String(measure.on));
+  $("#measure-panel").hidden = !measure.on;
+  if(measure.on){
+    map.addLayer(measure.layer);
+    map.closePopup();
+    flash("Tocá dos puntos del mapa para medir la distancia entre ellos");
+  } else {
+    resetMeasure();
+    map.removeLayer(measure.layer);
+  }
+}
+
+function resetMeasure(){
+  measure.a = null; measure.b = null;
+  measure.layer.clearLayers();
+  paintMeasurePanel();
+}
+
+/* pt = {lat,lng,label,sub} */
+function pickPoint(pt){
+  if(measure.a && measure.b){ resetMeasure(); }
+  if(!measure.a) measure.a = pt;
+  else if(!measure.b) measure.b = pt;
+  drawMeasure();
+  paintMeasurePanel();
+}
+
+function drawMeasure(){
+  measure.layer.clearLayers();
+  const dot = (pt,letter)=>L.marker([pt.lat,pt.lng],{
+    icon:L.divIcon({className:"",html:`<div class="m-dot">${letter}</div>`,iconSize:[22,22],iconAnchor:[11,11]}),
+    zIndexOffset:2000, interactive:false,
+  });
+  if(measure.a) measure.layer.addLayer(dot(measure.a,"A"));
+  if(measure.b) measure.layer.addLayer(dot(measure.b,"B"));
+
+  if(measure.a && measure.b){
+    const line = L.polyline(
+      [[measure.a.lat,measure.a.lng],[measure.b.lat,measure.b.lng]],
+      {color:getVar("--measure"), weight:3, opacity:.9, dashArray:"7 6", interactive:false}
+    );
+    measure.layer.addLayer(line);
+    const m = distMeters(measure.a.lat,measure.a.lng,measure.b.lat,measure.b.lng);
+    const mid = L.latLng((measure.a.lat+measure.b.lat)/2, (measure.a.lng+measure.b.lng)/2);
+    const lbl = L.marker(mid,{icon:L.divIcon({className:"",html:"",iconSize:[0,0]}),interactive:false});
+    lbl.bindTooltip(fmtDist(m),{permanent:true,direction:"top",className:"dist-lbl",offset:[0,-2]});
+    measure.layer.addLayer(lbl);
+    map.fitBounds(line.getBounds().pad(.25),{maxZoom:16});
+  }
+}
+
+function paintMeasurePanel(){
+  const slot = (el,pt,ph)=>{
+    const node = $(el);
+    node.classList.toggle("set", !!pt);
+    node.querySelector("span").innerHTML = pt
+      ? `${esc(pt.label)}${pt.sub?`<em>${esc(pt.sub)}</em>`:""}<em>${pt.lat.toFixed(6)}, ${pt.lng.toFixed(6)}</em>`
+      : ph;
+  };
+  slot("#mp-a", measure.a, "Elegí el primer punto");
+  slot("#mp-b", measure.b, "Elegí el segundo punto");
+
+  const res = $("#mp-result");
+  if(measure.a && measure.b){
+    const m = distMeters(measure.a.lat,measure.a.lng,measure.b.lat,measure.b.lng);
+    const dirUrl = `https://www.google.com/maps/dir/?api=1&origin=${measure.a.lat},${measure.a.lng}&destination=${measure.b.lat},${measure.b.lng}`;
+    res.innerHTML = `
+      <div class="mp-dist">${fmtDist(m)}${m < 1000 ? `<span class="mp-badge">menos de 1 km</span>` : ""}</div>
+      <div class="mp-sub">
+        En línea recta (${Math.round(m).toLocaleString("es-AR")} m).
+        <a href="${dirUrl}" target="_blank" rel="noopener">Ver distancia por calle →</a>
+      </div>`;
+    res.hidden = false;
+  } else {
+    res.hidden = true;
+  }
+}
+
+$("#b-measure").addEventListener("click",()=>toggleMeasure());
+$("#mp-close").addEventListener("click",()=>toggleMeasure(false));
+$("#mp-reset").addEventListener("click",()=>{ resetMeasure(); flash("Medición reiniciada"); });
+
+/* clic en zona libre del mapa */
+map.on("click", e=>{
+  if(!measure.on) return;
+  pickPoint({lat:e.latlng.lat, lng:e.latlng.lng, label:"Punto libre en el mapa", sub:""});
+});
+
+/* clic en un local: en modo medición selecciona, si no abre el popup */
+markers.forEach((m,id)=>{
+  const d = DATA.find(x=>x.id===id);
+  m.on("click", ()=>{
+    if(!measure.on) return;
+    m.closePopup();
+    pickPoint({lat:d.lat, lng:d.lng, label:d.name, sub:d.addr});
+  });
+});
+/* Unicenter también se puede usar como extremo de la medición */
+refMarker.on("click", ()=>{
+  if(!measure.on) return;
+  refMarker.closePopup();
+  pickPoint({lat:REF.lat, lng:REF.lng, label:REF.label, sub:REF.addr});
+});
+
+/* buttons */
+function fitZones(zones){
+  const pts = DATA.filter(d=>zones.includes(d.zone)).map(d=>[d.lat,d.lng]);
+  if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(.08));
+}
+$("#b-fit").addEventListener("click",()=>fitVisible());
+$("#b-amba").addEventListener("click",()=>fitZones(["CABA","OESTE","NORTE","SUR"]));
+$("#b-caba").addEventListener("click",()=>fitZones(["CABA"]));
+$("#b-csv").addEventListener("click",downloadCSV);
+
+/* mobile panel */
+$("#menu-btn").addEventListener("click",()=>{
+  document.body.classList.toggle("panel-open");
+  $("#menu-btn").textContent = document.body.classList.contains("panel-open") ? "Mapa" : "Lista";
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){
+    if(measure.on){ toggleMeasure(false); return; }
+    document.body.classList.remove("panel-open"); $("#menu-btn").textContent="Lista"; map.closePopup();
+  }
+  if(e.key==="/" && document.activeElement!==$("#q")){ e.preventDefault(); $("#q").focus(); }
+  if(e.key==="m" && document.activeElement!==$("#q")) toggleMeasure();
+});
+
+/* ---- render ---- */
+function visible(){
+  return DATA.filter(d=>{
+    if(!state.zones.has(d.zone)) return false;
+    if(state.onlyCoverage && d.noCoverage) return false;
+    if(state.q && !d.search.includes(state.q)) return false;
+    return true;
+  });
+}
+
+function rowHTML(d, showDist){
+  const c = ZONES[d.zone].color;
+  return `<div class="item" data-id="${d.id}">
+    <span class="bullet" style="background:${d.noCoverage?"transparent":c};box-shadow:0 0 0 2px ${c} inset"></span>
+    <span class="txt">
+      <span class="name">${esc(d.name)}</span>
+      <div class="addr">${esc(d.addr)}</div>
+      <div class="coord">${esc(d.coordStr)}</div>
+      ${d.noCoverage?`<span class="flag">Sin cobertura</span>`:""}
+    </span>
+    ${showDist?`<span class="dist" title="Distancia en línea recta a ${esc(REF.label)}">${fmtDist(d.distRef)}</span>`:""}
+  </div>`;
+}
+
+function render(){
+  const vis = visible();
+
+  clusterGroup.clearLayers();
+  plainGroup.clearLayers();
+  const layers = vis.map(d=>markers.get(d.id));
+  if(state.cluster) clusterGroup.addLayers(layers);
+  else layers.forEach(m=>plainGroup.addLayer(m));
+
+  // lista
+  if(vis.length===0){
+    listEl.innerHTML = `<div class="empty">Sin resultados.<br>Probá con otro término o activá más zonas.</div>`;
+  } else if(state.sortByRef){
+    const rows = vis.slice().sort((a,b)=>a.distRef-b.distRef);
+    listEl.innerHTML =
+      `<div class="zhead">Por cercanía a ${esc(REF.label)} · ${rows.length}</div>`
+      + rows.map(d=>rowHTML(d,true)).join("");
+  } else {
+    let html="";
+    ZONE_ORDER.forEach(z=>{
+      const rows = vis.filter(d=>d.zone===z);
+      if(!rows.length) return;
+      html += `<div class="zhead">${ZONES[z].label} · ${rows.length}</div>`;
+      html += rows.map(d=>rowHTML(d,false)).join("");
+    });
+    listEl.innerHTML = html;
+  }
+
+  $("#s-vis").textContent = vis.length;
+}
+
+listEl.addEventListener("click",e=>{
+  const it = e.target.closest(".item"); if(!it) return;
+  focusOn(+it.dataset.id);
+});
+
+function focusOn(id){
+  const d = DATA.find(x=>x.id===id);
+  const m = markers.get(id);
+  if(!d||!m) return;
+  document.body.classList.remove("panel-open");
+  $("#menu-btn").textContent="Lista";
+  highlightItem(id);
+
+  // en modo medición, tocar un ítem de la lista lo toma como extremo A o B
+  if(measure.on){
+    pickPoint({lat:d.lat, lng:d.lng, label:d.name, sub:d.addr});
+    return;
+  }
+
+  const open = ()=>{ m.openPopup(); };
+  if(state.cluster && clusterGroup.hasLayer(m)){
+    map.flyTo([d.lat,d.lng], Math.max(map.getZoom(),16), {duration:.6});
+    setTimeout(()=>clusterGroup.zoomToShowLayer(m, open), 650);
+  } else {
+    map.flyTo([d.lat,d.lng], Math.max(map.getZoom(),16), {duration:.6});
+    setTimeout(open, 650);
+  }
+}
+
+function highlightItem(id){
+  document.querySelectorAll(".item.active").forEach(n=>n.classList.remove("active"));
+  const n = listEl.querySelector(`.item[data-id="${id}"]`);
+  if(n){ n.classList.add("active"); n.scrollIntoView({block:"nearest",behavior:"smooth"}); }
+}
+
+function fitVisible(){
+  const vis = visible();
+  if(!vis.length) return;
+  map.fitBounds(L.latLngBounds(vis.map(d=>[d.lat,d.lng])).pad(.06));
+}
+
+/* ---- CSV export (con la corrección aplicada + columna Zona) ---- */
+function downloadCSV(){
+  const q = s => `"${String(s).replace(/"/g,'""')}"`;
+  const rows = [["Zona","Sucursal","Dirección","Latitud","Longitud","Coordenadas",`Distancia a ${REF.label} (km)`,"Aclaraciones"]]
+    .concat(
+      DATA.slice().sort((a,b)=>a.distRef-b.distRef).map(d=>[
+        ZONES[d.zone].label, d.name, d.addr, d.lat, d.lng, d.coordStr,
+        (d.distRef/1000).toFixed(2).replace(".",","), d.note
+      ])
+    );
+  const csv = "﻿" + rows.map(r=>r.map(q).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const a = document.createElement("a");
+  a.href=url; a.download="la-fabrica-locales-limpio.csv";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+/* ---- stats + avisos ---- */
+const sinCob = DATA.filter(d=>d.noCoverage).length;
+$("#s-total").textContent = DATA.length;
+$("#s-cob").textContent   = DATA.length - sinCob;
+$("#s-sin").textContent   = sinCob;
+$("#updated").textContent = `${DATA.length} locales · ${ZONE_ORDER.length} zonas`;
+
+$("#notice-fix").innerHTML = `
+  <b>Revisar en la planilla original:</b><br>
+  · <b>Santa Fe (Capital)</b>: la latitud venía con coma decimal (<code>-31,648…</code>). Acá está corregida a punto, si no el punto no se ubica.<br>
+  · <b>Liniers</b> y <b>Agronomía</b> figuran en "Zona Oeste" pero están dentro de CABA. Se respetó la planilla.<br>
+  · <b>Zárate</b> y <b>Campana</b> están marcados como "Sin cobertura actualmente" (punto con borde punteado).<br>
+  · <b>${esc(REF.label)}</b> (★ rojo) es punto de referencia, no un local: no suma a los ${DATA.length}. Su coordenada es aproximada — se ajusta en una línea del archivo.`;
+
+/* ---- toast ---- */
+let flashT;
+function flash(msg, ms=3200){
+  const h = $("#hint");
+  h.textContent = msg;
+  h.style.opacity = "1";
+  clearTimeout(flashT);
+  flashT = setTimeout(()=>{ h.style.opacity="0"; }, ms);
+}
+
+/* ---- init ---- */
+render();
+// Arranca en AMBA (76 de 78 locales). "Ver todo" suma Santa Fe y Rosario.
+setTimeout(()=>fitZones(["CABA","OESTE","NORTE","SUR"]), 100);
+flash("Clic en un punto para ver dirección y coordenadas · “Ver todo” incluye Santa Fe y Rosario", 7000);
+</script>
+</body>
+</html>
